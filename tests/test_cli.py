@@ -191,3 +191,47 @@ class TestQualityOption:
             [str(heic_file), '--format=jpg', '--quality=100', '--dry-run'],
         )
         assert result.exit_code == 0
+
+
+class TestParallelOption:
+    def test_parallel_option_accepted(self, tmp_path: Path):
+        heic_file = tmp_path / 'test.heic'
+        heic_file.touch()
+
+        result = runner.invoke(
+            app,
+            [str(heic_file), '--format=jpg', '--parallel=4', '--dry-run'],
+        )
+        assert result.exit_code == 0
+
+    def test_parallel_short_option(self, tmp_path: Path):
+        heic_file = tmp_path / 'test.heic'
+        heic_file.touch()
+
+        result = runner.invoke(
+            app,
+            [str(heic_file), '--format=jpg', '-j4', '--dry-run'],
+        )
+        assert result.exit_code == 0
+
+    def test_parallel_auto_workers(self, tmp_path: Path):
+        heic_file = tmp_path / 'test.heic'
+        heic_file.touch()
+
+        # -j0 means auto-detect worker count
+        result = runner.invoke(
+            app,
+            [str(heic_file), '--format=jpg', '-j0', '--dry-run'],
+        )
+        assert result.exit_code == 0
+
+    def test_parallel_sequential(self, tmp_path: Path):
+        heic_file = tmp_path / 'test.heic'
+        heic_file.touch()
+
+        # -j1 means sequential (no parallel)
+        result = runner.invoke(
+            app,
+            [str(heic_file), '--format=jpg', '-j1', '--dry-run'],
+        )
+        assert result.exit_code == 0

@@ -6,6 +6,7 @@ A fast, simple CLI tool for converting HEIF/HEIC images to common formats.
 
 - Convert Apple's HEIF/HEIC images to JPEG, PNG, WebP, TIFF, BMP, or GIF
 - Single-file and batch conversion modes
+- Parallel batch processing for faster conversions
 - Preserves EXIF metadata by default
 - Configurable output quality for JPEG/WebP
 - Dry-run mode to preview operations
@@ -60,6 +61,12 @@ heix *.heic --format=png --output-dir=./converted
 
 # Preview what would happen without converting
 heix *.heic --format=jpg --dry-run
+
+# Parallel conversion with 4 workers (requires --force)
+heix *.heic --format=jpg --force --parallel=4
+
+# Auto-detect optimal worker count
+heix *.heic --format=jpg -F -j0
 ```
 
 ### Quality control
@@ -95,6 +102,8 @@ heix [OPTIONS] PATHS...
 | `--dry-run` | `-n` | Show what would be done without converting |
 | `--verbose` | `-v` | Enable verbose output |
 | `--no-exif` | | Do not preserve EXIF metadata |
+| `--max-megapixels` | `-M` | Maximum image size in megapixels (default: 100) |
+| `--parallel` | `-j` | Number of parallel workers (0=auto, 1=sequential) |
 | `--list-formats` | `-l` | List supported output formats and exit |
 | `--version` | `-V` | Show version and exit |
 | `--help` | | Show help message |

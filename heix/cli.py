@@ -1,5 +1,7 @@
 """Typer CLI application for heix."""
 
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Annotated
 
@@ -24,6 +26,12 @@ app = typer.Typer(
     help='Convert HEIF/HEIC images to other formats.',
     add_completion=False,
 )
+
+
+def _get_default_workers() -> int:
+    """Get default number of parallel workers."""
+    cpu_count = os.cpu_count() or 1
+    return min(4, cpu_count)
 
 
 def _print_verbose(message: str, verbose: bool) -> None:
@@ -92,6 +100,20 @@ def list_formats_callback(value: bool) -> None:
         for fmt in list_supported_formats():
             typer.echo(f'  - {fmt}')
         raise typer.Exit()
+
+
+def _convert_file_for_parallel(
+    input_path: Path,
+    output_path: Path,
+    options: ConversionOptions,
+) -> tuple[Path, ConversionResult]:
+    """Convert a single file and return the result with input path.
+
+    Used for parallel processing where we need to track which file each result
+    belongs to.
+    """
+    result = convert_heif(input_path, output_path, options)
+    return input_path, result
 
 
 def _parse_inputs_and_output(
@@ -202,6 +224,15 @@ def main(
             min=1,
         ),
     ] = DEFAULT_MAX_MEGAPIXELS,
+    parallel: Annotated[
+        int,
+        typer.Option(
+            '--parallel',
+            '-j',
+            help='Number of parallel workers for batch conversion (0=auto, 1=sequential).',
+            min=0,
+        ),
+    ] = 0,
     list_formats: Annotated[
         bool,
         typer.Option(
@@ -234,6 +265,10 @@ def main(
         heix *.heic --format=jpg            # Batch convert to JPEG
 
         heix *.heic -f png -o ./converted   # Batch convert to directory
+
+        heix *.heic -f jpg -j4              # Parallel batch with 4 workers
+
+        heix *.heic -f jpg -j0              # Auto-detect worker count
     """
     # Parse inputs and optional output from positional arguments
     inputs, output = _parse_inputs_and_output(paths)
@@ -343,10 +378,8 @@ def main(
     if output_dir is not None and not dry_run:
         output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Process files
-    success_count = 0
-    error_count = 0
-
+    # Build list of (input, output) pairs
+    file_pairs: list[tuple[Path, Path]] = []
     for input_path in heif_files:
         if is_single_file_mode:
             out_path = output
@@ -370,17 +403,70 @@ def main(
             )
             raise typer.Exit(1)
 
-        if _process_single_file(
-            input_path,
-            out_path,
-            options,
-            force,
-            dry_run,
+        file_pairs.append((input_path, out_path))
+
+    # Determine number of workers for parallel processing
+    num_workers = parallel if parallel > 0 else _get_default_workers()
+    use_parallel = is_batch_mode and num_workers > 1 and not dry_run and force
+
+    # Process files
+    success_count = 0
+    error_count = 0
+
+    if use_parallel:
+        # Parallel processing for batch mode
+        _print_verbose(
+            f'Processing {len(file_pairs)} files with {num_workers} workers...',
             verbose,
-        ):
-            success_count += 1
-        else:
-            error_count += 1
+        )
+
+        with ThreadPoolExecutor(max_workers=num_workers) as executor:
+            # Submit all conversion tasks
+            futures = {
+                executor.submit(
+                    _convert_file_for_parallel, input_path, out_path, options
+                ): input_path
+                for input_path, out_path in file_pairs
+            }
+
+            # Process results as they complete
+            for future in as_completed(futures):
+                input_path = futures[future]
+                try:
+                    _, result = future.result()
+                    if result.success:
+                        _print_verbose(
+                            f'Success: {result.output_path}', verbose
+                        )
+                        success_count += 1
+                    else:
+                        typer.secho(
+                            f'Error ({input_path}): {result.error}',
+                            fg=typer.colors.RED,
+                            err=True,
+                        )
+                        error_count += 1
+                except Exception as e:
+                    typer.secho(
+                        f'Error ({input_path}): {e}',
+                        fg=typer.colors.RED,
+                        err=True,
+                    )
+                    error_count += 1
+    else:
+        # Sequential processing (single file, dry-run, or no --force)
+        for input_path, out_path in file_pairs:
+            if _process_single_file(
+                input_path,
+                out_path,
+                options,
+                force,
+                dry_run,
+                verbose,
+            ):
+                success_count += 1
+            else:
+                error_count += 1
 
     # Summary for batch operations
     if len(heif_files) > 1:
