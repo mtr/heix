@@ -60,9 +60,12 @@ def _validate_output_path(
     if base_dir is not None:
         try:
             base_resolved = base_dir.resolve()
-            if not str(resolved).startswith(str(base_resolved)):
-                return f'Output path must be within {base_dir}: {output_path}'
-        except (OSError, ValueError) as e:
+            # Use relative_to() for robust containment check
+            # This handles edge cases like /home/user/safe vs /home/user/sa
+            resolved.relative_to(base_resolved)
+        except ValueError:
+            return f'Output path must be within {base_dir}: {output_path}'
+        except (OSError, RuntimeError) as e:
             return f'Invalid base directory: {e}'
 
     return None
@@ -222,19 +225,3 @@ def convert_heif(
         )
 
 
-def get_image_info(path: Path) -> dict | None:
-    """Get basic information about a HEIF image.
-
-    Returns None if the file cannot be read.
-    """
-    try:
-        with Image.open(path) as img:
-            return {
-                'width': img.width,
-                'height': img.height,
-                'mode': img.mode,
-                'format': img.format,
-                'has_exif': bool(img.getexif()),
-            }
-    except Exception:
-        return None
