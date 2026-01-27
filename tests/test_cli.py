@@ -66,7 +66,8 @@ class TestInputValidation:
 
     def test_nonexistent_file(self, tmp_path: Path):
         result = runner.invoke(
-            app, [str(tmp_path / 'nonexistent.heic'), '--format=jpg']
+            app,
+            [str(tmp_path / 'nonexistent.heic'), '--format=jpg'],
         )
         assert result.exit_code == 1
         assert 'not found' in result.output.lower()
@@ -94,7 +95,8 @@ class TestBatchMode:
         heic_file.touch()
 
         result = runner.invoke(
-            app, [str(heic_file), '--format=jpg', '--dry-run']
+            app,
+            [str(heic_file), '--format=jpg', '--dry-run'],
         )
         assert result.exit_code == 0
         assert 'would convert' in result.output.lower()
@@ -104,7 +106,8 @@ class TestBatchMode:
         heic_file.touch()
 
         result = runner.invoke(
-            app, [str(heic_file), '--format=jpg', '--dry-run', '--verbose']
+            app,
+            [str(heic_file), '--format=jpg', '--dry-run', '--verbose'],
         )
         assert result.exit_code == 0
         assert 'would convert' in result.output.lower()
@@ -114,7 +117,8 @@ class TestBatchMode:
         heic_file.touch()
 
         result = runner.invoke(
-            app, [str(heic_file), '--format=jpg', '--dry-run', '--force']
+            app,
+            [str(heic_file), '--format=jpg', '--dry-run', '--force'],
         )
         assert result.exit_code == 0
 
@@ -126,7 +130,8 @@ class TestSingleFileMode:
         output_file = tmp_path / 'output.jpg'
 
         result = runner.invoke(
-            app, [str(heic_file), str(output_file), '--format=png']
+            app,
+            [str(heic_file), str(output_file), '--format=png'],
         )
         assert result.exit_code == 1
         assert 'cannot use --format' in result.output.lower()
@@ -162,7 +167,8 @@ class TestQualityOption:
         heic_file.touch()
 
         result = runner.invoke(
-            app, [str(heic_file), '--format=jpg', '--quality=95', '--dry-run']
+            app,
+            [str(heic_file), '--format=jpg', '--quality=95', '--dry-run'],
         )
         assert result.exit_code == 0
 
@@ -171,7 +177,8 @@ class TestQualityOption:
         heic_file.touch()
 
         result = runner.invoke(
-            app, [str(heic_file), '--format=jpg', '--quality=1', '--dry-run']
+            app,
+            [str(heic_file), '--format=jpg', '--quality=1', '--dry-run'],
         )
         assert result.exit_code == 0
 
@@ -180,6 +187,7 @@ class TestQualityOption:
         heic_file.touch()
 
         result = runner.invoke(
-            app, [str(heic_file), '--format=jpg', '--quality=100', '--dry-run']
+            app,
+            [str(heic_file), '--format=jpg', '--quality=100', '--dry-run'],
         )
         assert result.exit_code == 0

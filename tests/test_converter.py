@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from heix.converter import ConversionOptions, ConversionResult, convert_heif
+from heix.converter import (
+    DEFAULT_MAX_MEGAPIXELS,
+    ConversionOptions,
+    ConversionResult,
+    _validate_output_path,
+    convert_heif,
+)
 
 
 class TestConversionResult:
@@ -33,11 +39,16 @@ class TestConversionOptions:
         options = ConversionOptions()
         assert options.quality == 85
         assert options.preserve_exif is True
+        assert options.max_megapixels == DEFAULT_MAX_MEGAPIXELS
 
     def test_custom_values(self):
         options = ConversionOptions(quality=95, preserve_exif=False)
         assert options.quality == 95
         assert options.preserve_exif is False
+
+    def test_custom_max_megapixels(self):
+        options = ConversionOptions(max_megapixels=50)
+        assert options.max_megapixels == 50
 
 
 class TestConvertHeif:
@@ -103,3 +114,62 @@ class TestConvertHeifIntegration:
 
         assert result.success is True
         assert output_path.exists()
+
+
+class TestPathValidation:
+    """Tests for path validation security features."""
+
+    def test_valid_path(self, tmp_path: Path):
+        output_path = tmp_path / 'output.jpg'
+        error = _validate_output_path(output_path)
+        assert error is None
+
+    def test_path_with_traversal_rejected(self, tmp_path: Path):
+        output_path = tmp_path / '..' / 'output.jpg'
+        error = _validate_output_path(output_path)
+        assert error is not None
+        assert 'traversal' in error.lower()
+
+    def test_path_within_base_dir(self, tmp_path: Path):
+        base_dir = tmp_path / 'output'
+        base_dir.mkdir()
+        output_path = base_dir / 'image.jpg'
+        error = _validate_output_path(output_path, base_dir)
+        assert error is None
+
+    def test_path_outside_base_dir_rejected(self, tmp_path: Path):
+        base_dir = tmp_path / 'output'
+        base_dir.mkdir()
+        output_path = tmp_path / 'elsewhere' / 'image.jpg'
+        error = _validate_output_path(output_path, base_dir)
+        assert error is not None
+        assert 'must be within' in error.lower()
+
+
+class TestSecurityFeatures:
+    """Tests for security-related features."""
+
+    def test_path_traversal_in_output_rejected(self, tmp_path: Path):
+        input_path = tmp_path / 'image.heic'
+        input_path.touch()
+        # Attempt to write outside tmp_path using path traversal
+        output_path = tmp_path / '..' / 'escape.jpg'
+
+        result = convert_heif(input_path, output_path)
+
+        assert result.success is False
+        assert result.error is not None
+        assert 'traversal' in result.error.lower()
+
+    def test_convert_heif_with_base_dir_restriction(self, tmp_path: Path):
+        input_path = tmp_path / 'image.heic'
+        input_path.touch()
+        allowed_dir = tmp_path / 'allowed'
+        allowed_dir.mkdir()
+        output_path = tmp_path / 'not_allowed' / 'output.jpg'
+
+        result = convert_heif(input_path, output_path, base_dir=allowed_dir)
+
+        assert result.success is False
+        assert result.error is not None
+        assert 'must be within' in result.error.lower()

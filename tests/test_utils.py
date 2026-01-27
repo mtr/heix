@@ -89,7 +89,8 @@ class TestGenerateOutputPath:
 
     def test_preserves_stem(self):
         result = generate_output_path(
-            Path('/photos/my-vacation-photo.heic'), 'webp'
+            Path('/photos/my-vacation-photo.heic'),
+            'webp',
         )
         assert result == Path('/photos/my-vacation-photo.webp')
 

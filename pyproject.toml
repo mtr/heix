@@ -63,6 +63,11 @@ section-order = ["future", "standard-library", "third-party", "first-party", "lo
 [pep8-naming]
 classmethod-decorators = ["classmethod", "pydantic.validator", "pydantic.root_validator"]
 
+[dependency-groups]
+dev = [
+    "pytest-cov>=7.0.0",
+]
+
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

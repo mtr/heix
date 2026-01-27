@@ -5,7 +5,12 @@ from typing import Annotated
 
 import typer
 
-from heix.converter import ConversionOptions, ConversionResult, convert_heif
+from heix.converter import (
+    DEFAULT_MAX_MEGAPIXELS,
+    ConversionOptions,
+    ConversionResult,
+    convert_heif,
+)
 from heix.utils import (
     generate_output_path,
     get_extension_for_format,
@@ -67,9 +72,8 @@ def _process_single_file(
     if result.success:
         _print_verbose(f'Success: {output_path}', verbose)
         return True
-    else:
-        typer.secho(f'Error: {result.error}', fg=typer.colors.RED, err=True)
-        return False
+    typer.secho(f'Error: {result.error}', fg=typer.colors.RED, err=True)
+    return False
 
 
 def version_callback(value: bool) -> None:
@@ -189,6 +193,15 @@ def main(
             help='Do not preserve EXIF metadata.',
         ),
     ] = False,
+    max_megapixels: Annotated[
+        int,
+        typer.Option(
+            '--max-megapixels',
+            '-M',
+            help='Maximum image size in megapixels (width*height/1M).',
+            min=1,
+        ),
+    ] = DEFAULT_MAX_MEGAPIXELS,
     list_formats: Annotated[
         bool,
         typer.Option(
@@ -228,7 +241,9 @@ def main(
     # Validate that we have inputs
     if not inputs:
         typer.secho(
-            'Error: No input files specified.', fg=typer.colors.RED, err=True
+            'Error: No input files specified.',
+            fg=typer.colors.RED,
+            err=True,
         )
         typer.echo('Use --help for usage information.', err=True)
         raise typer.Exit(1)
@@ -238,7 +253,9 @@ def main(
     if missing_files:
         for f in missing_files:
             typer.secho(
-                f'Error: File not found: {f}', fg=typer.colors.RED, err=True
+                f'Error: File not found: {f}',
+                fg=typer.colors.RED,
+                err=True,
             )
         raise typer.Exit(1)
 
@@ -278,10 +295,11 @@ def main(
             )
             raise typer.Exit(1)
 
-        # Validate output format (already done by _parse_inputs_and_output, but double-check)
-        if get_format_from_extension(output) is None:
+        # Validate output format (output is guaranteed non-None in single file mode)
+        if output is None or get_format_from_extension(output) is None:
+            suffix = output.suffix if output else 'unknown'
             typer.secho(
-                f'Error: Unsupported output format: {output.suffix}. '
+                f'Error: Unsupported output format: {suffix}. '
                 f'Supported: {", ".join(list_supported_formats())}',
                 fg=typer.colors.RED,
                 err=True,
@@ -305,10 +323,20 @@ def main(
             typer.secho(f'Error: {e}', fg=typer.colors.RED, err=True)
             raise typer.Exit(1) from None
 
+    # Validate output_dir doesn't contain path traversal
+    if output_dir is not None and '..' in str(output_dir):
+        typer.secho(
+            'Error: Path traversal (..) not allowed in output directory.',
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(1)
+
     # Prepare conversion options
     options = ConversionOptions(
         quality=quality,
         preserve_exif=not no_exif,
+        max_megapixels=max_megapixels,
     )
 
     # Create output directory if specified
@@ -323,12 +351,32 @@ def main(
         if is_single_file_mode:
             out_path = output
         else:
-            assert format is not None  # Validated above
+            # format is guaranteed non-None in batch mode (validated above)
+            if format is None:
+                typer.secho(
+                    'Error: Internal error - format is None in batch mode.',
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+                raise typer.Exit(1)
             out_path = generate_output_path(input_path, format, output_dir)
 
-        assert out_path is not None
+        # out_path is guaranteed non-None at this point
+        if out_path is None:
+            typer.secho(
+                f'Error: Failed to determine output path for {input_path}.',
+                fg=typer.colors.RED,
+                err=True,
+            )
+            raise typer.Exit(1)
+
         if _process_single_file(
-            input_path, out_path, options, force, dry_run, verbose
+            input_path,
+            out_path,
+            options,
+            force,
+            dry_run,
+            verbose,
         ):
             success_count += 1
         else:
@@ -338,11 +386,12 @@ def main(
     if len(heif_files) > 1:
         if dry_run:
             typer.echo(
-                f'\nDry run: {success_count} file(s) would be converted.'
+                f'\nDry run: {success_count} file(s) would be converted.',
             )
         else:
             _print_verbose(
-                f'\nConverted: {success_count}, Errors: {error_count}', verbose
+                f'\nConverted: {success_count}, Errors: {error_count}',
+                verbose,
             )
 
     if error_count > 0:

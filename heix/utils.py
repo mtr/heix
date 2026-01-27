@@ -62,7 +62,7 @@ def get_extension_for_format(format_name: str) -> str:
 
     raise ValueError(
         f'Unsupported format: {format_name}. '
-        f'Supported formats: {", ".join(sorted(set(format_to_extension.keys())))}'
+        f'Supported formats: {", ".join(sorted(set(format_to_extension.keys())))}',
     )
 
 
