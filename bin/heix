@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#
+# Wrapper script for heix - can be symlinked from ~/bin/heix
+# Resolves symlinks to find the actual project directory and uses uv to run.
+#
+
+set -euo pipefail
+
+# Resolve the actual script location (follow symlinks)
+resolve_symlink() {
+    local path="$1"
+    while [[ -L "$path" ]]; do
+        local dir
+        dir="$(cd -P "$(dirname "$path")" && pwd)"
+        path="$(readlink "$path")"
+        # Handle relative symlinks
+        [[ "$path" != /* ]] && path="$dir/$path"
+    done
+    echo "$path"
+}
+
+SCRIPT_PATH="$(resolve_symlink "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(cd -P "$(dirname "$SCRIPT_PATH")" && pwd)"
+PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+
+# Run the CLI using uv
+exec uv run --project "$PROJECT_DIR" python -m heix.cli "$@"
